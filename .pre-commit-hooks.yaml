@@ -1,0 +1,20 @@
+- id: trivy-secrets
+  name: trivy (secret scan)
+  entry: git-hooks/run-trivy-secrets.sh
+  language: script
+  stages: [pre-commit]
+  pass_filenames: false
+
+- id: semgrep-sast
+  name: semgrep (SAST on changed files)
+  entry: git-hooks/run-semgrep.sh
+  language: script
+  stages: [pre-push]
+  pass_filenames: false
+
+- id: trivy-vuln-misconfig
+  name: trivy (vuln & misconfig scan)
+  entry: git-hooks/run-trivy-fs.sh
+  language: script
+  stages: [pre-push]
+  pass_filenames: false

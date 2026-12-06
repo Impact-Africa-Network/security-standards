@@ -1,0 +1,66 @@
+name: Security (Trivy + Semgrep)
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  security-events: write
+
+jobs:
+  trivy-sca:
+    name: Trivy SCA & Misconfig
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run Trivy filesystem scan
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          scan-type: fs
+          scan-ref: .
+          scanners: vuln,secret,misconfig
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+          format: sarif
+          output: trivy-results.sarif
+
+      - name: Upload Trivy SARIF
+        if: always() && hashFiles('trivy-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-fs
+
+  semgrep-sast:
+    name: Semgrep SAST
+    runs-on: ubuntu-latest
+    container:
+      image: semgrep/semgrep:latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Run Semgrep scan
+        run: |
+          CONFIG_FLAGS="--config p/default --config p/owasp-top-ten --config p/secrets"
+          if [ -d .semgrep ]; then
+            CONFIG_FLAGS="$CONFIG_FLAGS --config .semgrep/"
+          fi
+          BASE_FLAGS="$CONFIG_FLAGS --error --sarif --output semgrep-results.sarif"
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            semgrep scan $BASE_FLAGS --baseline-commit "${{ github.event.pull_request.base.sha }}"
+          else
+            semgrep scan $BASE_FLAGS
+          fi
+
+      - name: Upload Semgrep SARIF
+        if: always() && hashFiles('semgrep-results.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        continue-on-error: true
+        with:
+          sarif_file: semgrep-results.sarif
+          category: semgrep
